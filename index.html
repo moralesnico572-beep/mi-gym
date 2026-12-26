@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121417">
+<title>Mi Gym</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#121417;color:#F4F5F2;font-family:system-ui,sans-serif}
+main{max-width:480px;margin:0 auto;padding:24px 20px 40px;display:flex;flex-direction:column;gap:14px}
+h1,h2,p{margin:0}h1{font-size:28px}h2{font-size:18px}
+button,.btn{font:inherit;font-weight:700;font-size:17px;min-height:56px;border-radius:16px;border:0;background:#2A3037;color:#F4F5F2;padding:8px 18px;cursor:pointer}
+.main{background:#C6F432;color:#121417}
+.ghost{background:transparent;border:1px solid #3A424B}
+.sub{color:#A9B1BA;font-size:14px}.lime{color:#C6F432;font-weight:700;font-size:14px}.orange{color:#FF9F43}
+.card{background:#1D2126;border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:8px;text-align:left}
+button.card{font-weight:400;border:2px solid transparent}
+.card.up{border-color:#C6F432}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.grid3 button{padding:8px 4px;font-size:16px}
+.day{min-height:120px;text-align:left;font-size:32px;padding:12px 24px}
+.day span{display:block;font-size:15px;font-weight:500;opacity:.75}
+input{font:inherit;font-size:28px;font-weight:800;text-align:center;width:100%;min-width:0;background:#121417;color:#F4F5F2;border:1px solid #3A424B;border-radius:14px;padding:8px}
+.step button{min-width:64px;font-size:26px}
+.ring{align-self:center;width:230px;height:230px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.ring>div{width:200px;height:200px;border-radius:50%;background:#121417;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.big{font-size:58px;font-weight:800;font-variant-numeric:tabular-nums}
+.center{text-align:center}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script src="app.js"></script>
+</body>
+</html>
