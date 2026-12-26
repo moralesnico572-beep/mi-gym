@@ -25,7 +25,7 @@ const DAYS = {
 };
 const KEY = 'migym:v1';
 const app = document.getElementById('app');
-const blank = () => ({ sessions: [], cfg: {}, unit: 'lb', rest: 75, active: null, backup: 0 });
+const blank = () => ({ deleted: {}, cfgAt: 0, sessions: [], cfg: {}, unit: 'lb', rest: 75, active: null, backup: 0 });
 let db = blank();
 try { db = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 let view = 'home', arg = null, draft = null, beeped = false, audio = null, lock = null;
@@ -47,10 +47,12 @@ function advice(id) {
   const done = a => !!a && Math.max(...a.map(x => x.w)) === w && a.filter(x => x.w === w && x.r >= c.max).length >= c.sets;
   const last = 'Última: ' + w + ' ' + u + ' × ' + past[0].map(x => x.r).join(', ');
   if (done(past[0]) && done(past[1])) return { w: w + c.step, last, up: true, text: '▲ Sube a ' + (w + c.step) + ' ' + u + ' hoy' };
-  if (done(past[0])) return { w, last, up: false, text: 'Repite ' + c.max + ' reps en todas una vez más para subir' };
+  if (done(past[0])) return { w, last, up: false, done: true, text: 'Repite ' + c.max + ' reps en todas una vez más para subir' };
   return { w, last, up: false, text: 'Mantén el peso y busca más reps' };
 }
 
+const validSession = s => !!s && !!DAYS[s.day] && Number.isFinite(s.start) && Array.isArray(s.sets) && s.sets.every(x => x && typeof x.ex === 'string' && Number.isFinite(x.w) && Number.isFinite(x.r));
+const cleanCfg = c => Object.fromEntries(Object.entries(c || {}).filter(([, v]) => v && ['sets', 'min', 'max', 'step'].every(k => Number.isFinite(v[k]))));
 const setsOf = id => db.active.sets.filter(x => x.ex === id);
 const now = () => db.active.pausedAt || Date.now();
 const restElapsed = () => (now() - db.active.resting.start - db.active.resting.paused) / 1000;
@@ -109,19 +111,26 @@ const A = {
     if (!confirm(a.sets.length ? '¿Terminar y guardar la sesión?' : 'No hay series. ¿Salir sin guardar?')) return;
     if (a.pausedAt) A.unpause();
     closeRest();
-    if (a.sets.length) { const s = { day: a.day, start: a.start, end: Date.now(), paused: a.paused, plus30: a.plus30, sets: a.sets }; db.sessions.push(s); arg = db.sessions.length - 1; view = 'summary'; }
+    if (a.sets.length) { const s = { day: a.day, start: a.start, end: Date.now(), paused: a.paused, plus30: a.plus30, sets: a.sets }; db.sessions.push(s); arg = s.start; view = 'summary'; setTimeout(sync); }
     else view = 'home';
     db.active = null; if (lock) lock.release();
   },
   summary: i => { view = 'summary'; arg = +i; },
-  del: i => { if (confirm('¿Borrar esta sesión del historial?')) { db.sessions.splice(+i, 1); view = 'history'; } },
-  unit: u => { db.unit = u; },
+  login: () => {
+    const email = document.getElementById('email').value.trim(), pass = document.getElementById('pass').value;
+    syncMsg = 'Entrando…';
+    login(email, pass).then(sync).catch(e => { syncMsg = 'No se pudo entrar. Revisa correo, contraseña y conexión. (' + e.message + ')'; render(); });
+  },
+  logout: () => { if (confirm('¿Cerrar sesión? Los datos del teléfono se quedan.')) logout(); },
+  syncNow: () => { setTimeout(sync); },
+  del: i => { if (confirm('¿Borrar esta sesión del historial?')) { db.sessions = db.sessions.filter(s => s.start !== +i); db.deleted[i] = 1; view = 'history'; setTimeout(sync); } },
+  unit: u => { db.unit = u; db.cfgAt = Date.now(); setTimeout(sync); },
   edit: id => { view = 'edit'; arg = id; },
   saveCfg: () => {
     const v = n => Number(document.getElementById(n).value);
     const c = { sets: Math.round(v('sets')), min: Math.round(v('min')), max: Math.round(v('max')), step: v('step') };
     if (!(c.sets >= 1 && c.min >= 1 && c.max >= c.min && c.step > 0)) return alert('Revisa los valores.');
-    db.cfg[arg] = c; view = 'routine';
+    db.cfg[arg] = c; db.cfgAt = Date.now(); setTimeout(sync); view = 'routine';
   },
   backup: () => {
     db.backup = Date.now(); save();
@@ -134,11 +143,9 @@ const A = {
     f.onchange = async () => {
       try {
         const d = JSON.parse(await f.files[0].text());
-        const ok = Array.isArray(d.sessions) && d.sessions.every(s => DAYS[s.day] && Array.isArray(s.sets) && s.sets.every(x => typeof x.ex === 'string' && Number.isFinite(x.w) && Number.isFinite(x.r)));
-        if (!ok) throw 0;
+        if (!Array.isArray(d.sessions) || !d.sessions.every(validSession)) throw 0;
         if (!confirm('Esto reemplaza el historial actual. ¿Continuar?')) return;
-        const cfg = Object.fromEntries(Object.entries(d.cfg || {}).filter(([, c]) => ['sets', 'min', 'max', 'step'].every(k => Number.isFinite(c[k]))));
-        db = Object.assign(blank(), d, { cfg, unit: d.unit === 'kg' ? 'kg' : 'lb', rest: [60, 75, 90].includes(d.rest) ? d.rest : 75, active: null }); save(); view = 'home'; render();
+        db = Object.assign(blank(), d, { cfg: cleanCfg(d.cfg), unit: d.unit === 'kg' ? 'kg' : 'lb', rest: [60, 75, 90].includes(d.rest) ? d.rest : 75, active: null }); save(); view = 'home'; render(); sync();
       } catch (e) { alert('Ese archivo no es un respaldo válido.'); }
     };
     f.click();
@@ -195,7 +202,8 @@ const V = {
       btn('finish', '', 'Terminar sesión', 'main');
   },
   summary() {
-    const s = db.sessions[arg];
+    const s = db.sessions.find(x => x.start === arg);
+    if (!s) return `<h1>Sesión no encontrada</h1>` + btn('go', 'home', 'Volver', 'main');
     const over = s.sets.reduce((t, x) => t + (x.over || 0), 0);
     const card = (l, v, cls = '') => `<div class="card"><p class="sub">${l}</p><h1 class="${cls}">${v}</h1></div>`;
     const ids = [...new Set(s.sets.map(x => x.ex))];
@@ -209,8 +217,10 @@ const V = {
     return `<div class="row"><h1>Historial</h1>${btn('go', 'home', 'Volver', 'ghost')}</div>` +
       `<div class="grid3" style="grid-template-columns:1fr 1fr">${['lb', 'kg'].map(u => btn('unit', u, u, db.unit === u ? 'main' : '')).join('')}</div>` +
       `<p class="sub">Cambiar la unidad no convierte los pesos ya anotados.</p>` +
-      btn('backup', '', 'Exportar respaldo', 'main') + btn('restore', '', 'Restaurar respaldo') +
-      db.sessions.map((s, i) => btn('summary', i, `${DAYS[s.day].name} · ${new Date(s.start).toLocaleDateString('es-GT')} · ${s.sets.length} series`, 'ghost')).reverse().join('');
+      (user ? `<div class="card"><h2>Nube activada</h2><p class="sub">${esc(user.email)}</p><p class="sub">${esc(syncMsg)}</p>${btn('syncNow', '', 'Sincronizar ahora', 'main')}${btn('logout', '', 'Cerrar sesión', 'ghost')}</div>`
+        : `<div class="card"><h2>Guardar en la nube</h2><input id="email" type="email" autocomplete="username" placeholder="Correo" aria-label="Correo"><input id="pass" type="password" autocomplete="current-password" placeholder="Contraseña" aria-label="Contraseña">${btn('login', '', 'Entrar', 'main')}<p class="sub">${esc(syncMsg)}</p></div>`) +
+      btn('backup', '', 'Exportar respaldo') + btn('restore', '', 'Restaurar respaldo') +
+      db.sessions.map(s => btn('summary', s.start, `${DAYS[s.day].name} · ${new Date(s.start).toLocaleDateString('es-GT')} · ${s.sets.length} series`, 'ghost')).reverse().join('');
   }
 };
 A.routine = d => { view = 'routine'; arg = d; };
@@ -241,6 +251,9 @@ app.addEventListener('click', e => {
 app.addEventListener('input', e => { const f = e.target.dataset.f; if (f) draft[f] = Math.max(0, Number(e.target.value) || 0); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); awake(); } });
 setInterval(tick, 250);
+addEventListener('online', () => sync());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 render();
+sync();
